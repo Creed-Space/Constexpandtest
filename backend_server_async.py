@@ -52,6 +52,20 @@ checkpointer: Optional[BaseCheckpointSaver] = None  # Use BaseCheckpointSaver hi
 inner_agent_app: Any = None
 
 
+def get_allowed_cors_origins() -> list[str]:
+    """Return explicit browser origins allowed to call the API."""
+    configured = os.getenv(
+        "SUPEREGO_CORS_ORIGINS",
+        "http://localhost:5173,http://127.0.0.1:5173",
+    )
+    origins = [origin.strip() for origin in configured.split(",") if origin.strip()]
+    if not origins or "*" in origins:
+        raise RuntimeError(
+            "SUPEREGO_CORS_ORIGINS must contain explicit origins and cannot use '*'"
+        )
+    return origins
+
+
 # --- Lifespan Management ---
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -121,10 +135,10 @@ def healthcheck():
 # --- CORS ---
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=get_allowed_cors_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Session-ID"],
 )
 
 

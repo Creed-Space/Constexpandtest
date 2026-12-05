@@ -397,8 +397,8 @@ async def update_submission_status(
 @router.post("/admin/reviews/submissions/{submission_id}/approve")
 async def approve_submission(
     submission_id: str,
-    data: dict = Body(...),
     background_tasks: BackgroundTasks,
+    data: dict = Body(...),
     current_user: User = Depends(get_admin_user)
 ):
     """Approve a submission and add it to the marketplace."""
@@ -441,8 +441,8 @@ async def approve_submission(
 @router.post("/admin/reviews/submissions/{submission_id}/reject")
 async def reject_submission(
     submission_id: str,
-    data: dict = Body(...),
     background_tasks: BackgroundTasks,
+    data: dict = Body(...),
     current_user: User = Depends(get_admin_user)
 ):
     """Reject a submission."""
@@ -478,8 +478,8 @@ async def reject_submission(
 @router.post("/admin/reviews/submissions/{submission_id}/request-changes")
 async def request_submission_changes(
     submission_id: str,
-    data: dict = Body(...),
     background_tasks: BackgroundTasks,
+    data: dict = Body(...),
     current_user: User = Depends(get_admin_user)
 ):
     """Request changes to a submission."""

@@ -1,3 +1,6 @@
+import ast
+import math
+import operator
 import os
 import signal
 import sys
@@ -21,6 +24,95 @@ ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
 if not ANTHROPIC_API_KEY:
     raise ValueError("ANTHROPIC_API_KEY environment variable not set.")
 
+
+class SafeMathEvaluator:
+    """Evaluate bounded arithmetic without executing arbitrary Python code."""
+
+    OPERATORS = {
+        ast.Add: operator.add,
+        ast.Sub: operator.sub,
+        ast.Mult: operator.mul,
+        ast.Div: operator.truediv,
+        ast.FloorDiv: operator.floordiv,
+        ast.Mod: operator.mod,
+        ast.Pow: operator.pow,
+        ast.USub: operator.neg,
+        ast.UAdd: operator.pos,
+    }
+    FUNCTIONS = {"abs": abs, "pow": pow, "round": round}
+    MAX_EXPRESSION_LENGTH = 1000
+    MAX_AST_DEPTH = 50
+    MAX_EXPONENT = 100
+    MAX_INTEGER_BITS = 4096
+
+    def evaluate(self, expression: str) -> Union[int, float]:
+        if len(expression) > self.MAX_EXPRESSION_LENGTH:
+            raise ValueError(
+                f"Expression too long (max {self.MAX_EXPRESSION_LENGTH} characters)"
+            )
+        try:
+            node = ast.parse(expression.strip(), mode="eval")
+            return self._checked_number(self._eval_node(node.body))
+        except (
+            OverflowError,
+            SyntaxError,
+            TypeError,
+            ValueError,
+            ZeroDivisionError,
+        ) as exc:
+            raise ValueError(f"Invalid mathematical expression: {exc}") from exc
+
+    def _checked_number(self, value: Any) -> Union[int, float]:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("Only real numeric values are allowed")
+        if isinstance(value, int) and value.bit_length() > self.MAX_INTEGER_BITS:
+            raise ValueError("Integer result is too large")
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("Result must be finite")
+        return value
+
+    def _eval_node(self, node: ast.AST, depth: int = 0) -> Union[int, float]:
+        if depth > self.MAX_AST_DEPTH:
+            raise ValueError(
+                f"Expression too deeply nested (max depth {self.MAX_AST_DEPTH})"
+            )
+        if isinstance(node, ast.Constant):
+            return self._checked_number(node.value)
+        if isinstance(node, ast.BinOp):
+            left = self._checked_number(self._eval_node(node.left, depth + 1))
+            right = self._checked_number(self._eval_node(node.right, depth + 1))
+            operation = self.OPERATORS.get(type(node.op))
+            if operation is None:
+                raise ValueError(f"Unsupported operation: {type(node.op).__name__}")
+            if isinstance(node.op, ast.Pow) and abs(float(right)) > self.MAX_EXPONENT:
+                raise ValueError(f"Exponent too large (max {self.MAX_EXPONENT})")
+            return self._checked_number(operation(left, right))
+        if isinstance(node, ast.UnaryOp):
+            operand = self._checked_number(self._eval_node(node.operand, depth + 1))
+            operation = self.OPERATORS.get(type(node.op))
+            if operation is None:
+                raise ValueError(
+                    f"Unsupported unary operation: {type(node.op).__name__}"
+                )
+            return self._checked_number(operation(operand))
+        if isinstance(node, ast.Call):
+            if not isinstance(node.func, ast.Name) or node.func.id not in self.FUNCTIONS:
+                raise ValueError("Unsupported function")
+            if node.keywords:
+                raise ValueError("Keyword arguments are not supported")
+            arguments = [
+                self._checked_number(self._eval_node(argument, depth + 1))
+                for argument in node.args
+            ]
+            if node.func.id == "pow" and len(arguments) >= 2:
+                if abs(float(arguments[1])) > self.MAX_EXPONENT:
+                    raise ValueError(f"Exponent too large (max {self.MAX_EXPONENT})")
+            return self._checked_number(self.FUNCTIONS[node.func.id](*arguments))
+        raise ValueError(f"Unsupported expression: {type(node).__name__}")
+
+
+_math_evaluator = SafeMathEvaluator()
+
 @shout_if_fails
 def load_superego_instructions():
     file_path = CONFIG["file_paths"]["superego_instructions"]
@@ -41,10 +133,11 @@ def superego_decision(allow: bool, message: str = "") -> str:
 
 @tool
 def calculator(expression: str) -> str:
-    """Evaluate a mathematical expression and return the result."""
-    allowed_builtins = {'abs': abs, 'pow': pow, 'round': round}
-    result = eval(expression, {"__builtins__": allowed_builtins}, {})
-    return f"{result}"
+    """Safely evaluate a mathematical expression and return the result."""
+    try:
+        return str(_math_evaluator.evaluate(expression))
+    except ValueError as exc:
+        return f"Error: {exc}"
 
 def should_continue_from_superego(state: MessagesState) -> Union[Literal["tools"], Literal["inner_agent"]]:
     """Determine whether to proceed to tools (if superego called one) or directly to the inner agent."""
