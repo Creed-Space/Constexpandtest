@@ -23,3 +23,5 @@ superego-frontend/node_modules/
 superego-frontend/dist/
 superego-frontend/dist-ssr/
 superego-frontend/.vite/
+
+.hypothesis/
