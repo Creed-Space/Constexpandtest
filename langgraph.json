@@ -1,7 +1,9 @@
 {
-  "dependencies": ["."],
+  "dependencies": [
+    "."
+  ],
   "graphs": {
-    "superego": "./superego_core.py:graph"
+    "superego": "./superego_core_async.py:build_studio_graph"
   },
   "env": ".env"
 }

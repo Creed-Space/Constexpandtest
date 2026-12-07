@@ -1,4 +1,4 @@
-import { nanoid } from 'nanoid';
+import { v4 as uuidv4 } from 'uuid';
 import { fetchConstitutionHierarchy } from '$lib/api/rest.svelte';
 
 // --- Constants ---
@@ -35,7 +35,7 @@ function transformGlobalFolder(folder: ConstitutionFolder): UIFolderNode {
 	// Construct a unique-ish path for the folder node itself for keying/identification if needed
 	// Using the first child's path prefix or just the title might be fragile.
 	// Let's use a prefix and the title. The primary use is structure, children have the real paths.
-	const folderUiPath = `remote:folder:${folder.folderTitle}`; // Simple identifier
+	const folderUiPath = `remote:folder:${folder.relativePath}`;
 
 	return {
 		type: 'folder',
@@ -140,7 +140,8 @@ export class ConstitutionStore {
 	/** Adds a new local constitution with optional privacy type */
 	addItem(title: string, text: string, privacyType?: string): LocalConstitutionMetadata {
 		const newConstitution: LocalConstitutionMetadata = {
-			localStorageKey: nanoid(),
+			localStorageKey: uuidv4(),
+			lastUpdated: new Date().toISOString(),
 			title: title.trim(),
 			text: text,
 			source: 'local',
@@ -159,7 +160,8 @@ export class ConstitutionStore {
 			const updatedConstitution = {
 				...this.localConstitutions[index],
 				title: title.trim(),
-				text: text
+				text: text,
+				lastUpdated: new Date().toISOString()
 			};
 			
 			// Add optional fields if provided

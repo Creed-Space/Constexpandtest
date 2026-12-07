@@ -480,7 +480,7 @@ export async function streamRun(
             if (targetThreadId) {
               // Call async handler without awaiting
               handler(eventData as SSEEndData, targetThreadId, controller)
-                .catch(err => {
+                .catch((err: unknown) => {
                   console.error("Error in async end handler:", err);
                   activeStore.setGlobalError("Error finalizing stream state.");
                 });

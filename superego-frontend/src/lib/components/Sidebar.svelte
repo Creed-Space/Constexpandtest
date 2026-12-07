@@ -93,6 +93,7 @@
   
   // For this demo, we'll use a simple variable to simulate admin status
   // In a real app, this would come from an authentication/authorization service
+  let { currentRoute = '' }: { currentRoute?: string } = $props();
   const isAdmin = true;
 </script>
 
@@ -176,20 +177,20 @@
     <h3 class="sidebar-section-title">Marketplace</h3>
     <ul class="sidebar-links">
       <li>
-        <a href="/marketplace" class="sidebar-link">
+        <a href="/marketplace" class="sidebar-link" class:active={currentRoute.startsWith("/marketplace")}>
           <IconSearch />
           <span>Browse Constitutions</span>
         </a>
       </li>
       <li>
-        <a href="/submissions" class="sidebar-link">
+        <a href="/submissions" class="sidebar-link" class:active={currentRoute.startsWith("/submissions")}>
           <IconSubmit />
           <span>My Submissions</span>
         </a>
       </li>
       {#if isAdmin}
         <li>
-          <a href="/admin/review" class="sidebar-link">
+          <a href="/admin/review" class="sidebar-link" class:active={currentRoute.startsWith("/admin/review")}>
             <IconAdmin />
             <span>Review Panel</span>
           </a>

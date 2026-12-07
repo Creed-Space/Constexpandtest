@@ -1,91 +1,142 @@
+import hmac
+import logging
+import os
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Optional
+
+import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
-from pydantic import BaseModel
-from typing import Optional
-from datetime import datetime, timedelta
-import jwt
 from jwt.exceptions import PyJWTError
+from pydantic import BaseModel
 
-# Models
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_MINUTES = 30
+_EPHEMERAL_FALLBACK_KEY = secrets.token_urlsafe(48)
+
+
+def _get_jwt_secret() -> str:
+    configured = os.getenv("SUPEREGO_JWT_SECRET", "").strip()
+    if configured and configured != "YOUR_SECRET_KEY" and len(configured) >= 32:
+        return configured
+    if configured:
+        logging.warning(
+            "SUPEREGO_JWT_SECRET is weak or uses a placeholder; using ephemeral process secret."
+        )
+    return _EPHEMERAL_FALLBACK_KEY
+
+
 class Token(BaseModel):
     access_token: str
     token_type: str
     role: str
 
+
 class TokenData(BaseModel):
     username: Optional[str] = None
     role: Optional[str] = None
+
 
 class User(BaseModel):
     username: str
     email: Optional[str] = None
     role: str = "user"
 
-# Router setup
+
 router = APIRouter(tags=["auth"])
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/token")
+optional_oauth2_scheme = OAuth2PasswordBearer(
+    tokenUrl="/api/auth/token", auto_error=False
+)
 
-# Secret key and algorithm
-SECRET_KEY = "YOUR_SECRET_KEY"  # In production, use environment variable
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
-# Function to get current user
-async def get_current_user(token: str = Depends(oauth2_scheme)):
+def _decode_user_token(token: str) -> User:
     credentials_exception = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        username: str = payload.get("sub")
+        payload = jwt.decode(token, _get_jwt_secret(), algorithms=[ALGORITHM])
+        username: Optional[str] = payload.get("sub")
         role: str = payload.get("role", "user")
-        if username is None:
+        if not username:
             raise credentials_exception
         token_data = TokenData(username=username, role=role)
-    except PyJWTError:
-        raise credentials_exception
-    
-    # Here you would typically fetch the user from the database
-    # For simplicity, we'll just return the token data
-    user = User(username=token_data.username, role=token_data.role)
-    return user
+    except PyJWTError as exc:
+        raise credentials_exception from exc
+    return User(username=str(token_data.username), role=str(token_data.role or "user"))
 
-# Function to check admin role
-async def get_admin_user(current_user: User = Depends(get_current_user)):
+
+async def get_current_user(token: str = Depends(oauth2_scheme)) -> User:
+    return _decode_user_token(token)
+
+
+async def get_optional_current_user(
+    token: Optional[str] = Depends(optional_oauth2_scheme),
+) -> Optional[User]:
+    if not token:
+        return None
+    return _decode_user_token(token)
+
+
+async def get_admin_user(current_user: User = Depends(get_current_user)) -> User:
     if current_user.role != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not enough permissions"
+            detail="Not enough permissions",
         )
     return current_user
 
-# Create access token
-def create_access_token(data: dict, expires_delta: timedelta = None):
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(minutes=15)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
 
-# Login endpoint
-@router.post("/token", response_model=Token)
-async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends()):
-    # In production, verify against database
-    # For now, use hardcoded credentials
-    if form_data.username == "admin" and form_data.password == "password":
-        access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-        access_token = create_access_token(
-            data={"sub": form_data.username, "role": "admin"},
-            expires_delta=access_token_expires
+def create_access_token(
+    data: dict, expires_delta: Optional[timedelta] = None
+) -> str:
+    to_encode = data.copy()
+    expire = datetime.now(UTC) + (expires_delta or timedelta(minutes=15))
+    to_encode.update({"exp": expire})
+    return jwt.encode(to_encode, _get_jwt_secret(), algorithm=ALGORITHM)
+
+
+async def _authenticate_admin(form_data: OAuth2PasswordRequestForm) -> Token:
+    expected_user = os.getenv("SUPEREGO_ADMIN_USERNAME", "").strip()
+    expected_password = os.getenv("SUPEREGO_ADMIN_PASSWORD", "")
+    if not expected_user or not expected_password:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin authentication is not configured on this server.",
         )
-        return {"access_token": access_token, "token_type": "bearer", "role": "admin"}
-    raise HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Incorrect username or password",
-        headers={"WWW-Authenticate": "Bearer"},
+
+    user_ok = hmac.compare_digest(
+        form_data.username.encode("utf-8"), expected_user.encode("utf-8")
     )
+    pass_ok = hmac.compare_digest(
+        form_data.password.encode("utf-8"), expected_password.encode("utf-8")
+    )
+    if not (user_ok and pass_ok):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Incorrect username or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    access_token = create_access_token(
+        data={"sub": expected_user, "role": "admin"},
+        expires_delta=timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
+    )
+    return Token(access_token=access_token, token_type="bearer", role="admin")
+
+
+@router.post("/api/auth/token", response_model=Token)
+async def login_for_access_token(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+) -> Token:
+    return await _authenticate_admin(form_data)
+
+
+@router.post("/token", response_model=Token, include_in_schema=False)
+async def login_for_access_token_legacy(
+    form_data: OAuth2PasswordRequestForm = Depends(),
+) -> Token:
+    return await _authenticate_admin(form_data)

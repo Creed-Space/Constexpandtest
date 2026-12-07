@@ -65,6 +65,7 @@ declare global {
         text: string;
         privacyType?: 'private' | 'unlisted' | 'public_review';
         shareableLink?: string;
+        lastUpdated?: string;
     }
 
     interface RemoteConstitutionMetadata extends BaseConstitutionMetadata {
@@ -210,7 +211,11 @@ declare global {
     interface ConstitutionSubmission {
         text: string;
         is_private: boolean;
-        is_unlisted?: boolean; // Added for unlisted constitutions
+        is_unlisted?: boolean;
+        title?: string;
+        description?: string;
+        email?: string;
+        tags?: string[];
     }
 
     /** Response from submitting a new constitution */
@@ -218,6 +223,7 @@ declare global {
         status: string;
         message: string;
         email_sent: boolean;
+        submission_id?: string;
         shareableLink?: string; // Added for unlisted constitutions
     }
 

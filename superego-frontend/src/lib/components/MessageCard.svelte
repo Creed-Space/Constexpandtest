@@ -23,10 +23,12 @@
 
 	// Map node IDs and message types to accent colors
 	const accentColorMap: Record<string, string> = {
-		// Node IDs (adjust if backend sends different IDs)
-		'input_moderator': 'var(--node-superego)', // Example node ID for superego
-		'agent': 'var(--node-inner-agent)', // Example node ID for inner agent
-		'action': 'var(--node-tools)', // Example node ID for tool execution node
+		'superego': 'var(--node-superego)',
+		'inner_agent': 'var(--node-inner-agent)',
+		'tools': 'var(--node-tools)',
+		'input_moderator': 'var(--node-superego)',
+		'agent': 'var(--node-inner-agent)',
+		'action': 'var(--node-tools)',
 
 		// Message Types (Fallbacks)
 		human: 'var(--text-primary)', // Use primary text color for 'You' title contrast
@@ -80,7 +82,7 @@
 			} catch (e) {
 				console.error("Markdown parsing error for tool result:", e);
 				// Use literal < and > for fallback pre tag
-				return `<pre class="error-content">${displayContent.replace(/</g, '<').replace(/>/g, '>')}</pre>`;
+				return `<pre class="error-content">${escapeHtml(displayContent)}</pre>`;
 			}
 		} else {
 			// Original try/catch for other content
@@ -90,26 +92,31 @@
 			} catch (e) {
 				console.error("Markdown parsing error:", e);
 				// Use literal < and > for fallback pre tag
-				return `<pre class="error-content">${rawText.replace(/</g, '<').replace(/>/g, '>')}</pre>`;
+				return `<pre class="error-content">${escapeHtml(rawText)}</pre>`;
 			}
 		}
 	})());
 
 
-	function formatToolArgs(args: any): string {
-		if (args === null || args === undefined || args === '') {
-			return "";
-		}
+	function escapeHtml(text: string): string {
+		return text
+			.replace(/&/g, '&amp;')
+			.replace(/</g, '&lt;')
+			.replace(/>/g, '&gt;')
+			.replace(/"/g, '&quot;')
+			.replace(/'/g, '&#39;');
+	}
 
-		let formattedArgs = '';
-		try {
-			const valueToFormat = (typeof args === 'string') ? JSON.parse(args) : args;
-			formattedArgs = JSON.stringify(valueToFormat, null, 2);
-		} catch (e) {
-			formattedArgs = String(args);
+	function formatToolArgs(args: unknown): string {
+		if (args === null || args === undefined || args === '') {
+			return '';
 		}
-		// Use literal < and > for pre tag
-		return `<pre class="tool-args-content">${formattedArgs}</pre>`;
+		try {
+			const valueToFormat = typeof args === 'string' ? JSON.parse(args) : args;
+			return JSON.stringify(valueToFormat, null, 2);
+		} catch {
+			return String(args);
+		}
 	}
 
 	// Animation properties based on message type
@@ -147,7 +154,7 @@
 				{#each aiMessage.tool_calls as toolCall, i (toolCall.id || toolCall.name)}
 					<div class="tool-call-item" in:fade|local={{delay: 100 + i * 50, duration: 200}}>
 						<span class="tool-call-prefix">↳ Called {toolCall.name || 'Tool'}:</span>
-						{@html formatToolArgs(toolCall.args)}
+						{#if formatToolArgs(toolCall.args)}<pre class="tool-args-content">{formatToolArgs(toolCall.args)}</pre>{/if}
 					</div>
 				{/each}
 			</div>

@@ -152,12 +152,13 @@ async def stream_events(
                                   text_content += item.get("delta", {}).get("text", "")
 
                 if text_content:
-                    last_text = last_yielded_text.get(yield_key, "")
-                    if text_content != last_text:
-                        # Use helper for chunk event
-                        chunk_data_payload = SSEChunkData(node=current_node_name or "unknown_node", content=text_content)
-                        yield await prepare_sse_event("chunk", data_payload=chunk_data_payload, thread_id=thread_id)
-                        last_yielded_text[yield_key] = text_content
+                    chunk_data_payload = SSEChunkData(
+                        node=current_node_name or "unknown_node",
+                        content=text_content,
+                    )
+                    yield await prepare_sse_event(
+                        "chunk", data_payload=chunk_data_payload, thread_id=thread_id
+                    )
 
             if event_type == "on_chat_model_stream" and isinstance(event_data.get("chunk"), AIMessageChunk):
                  chunk_for_tools: AIMessageChunk = event_data["chunk"]
@@ -273,7 +274,7 @@ async def run_stream_endpoint(request: StreamRunRequest):
     checkpointer = router.checkpointer_instance # Access passed instance
 
     if not graph_app or not checkpointer:
-         raise HTTPException(status_code=500, detail="Backend application components not initialized.")
+         raise HTTPException(status_code=503, detail="LLM workflow is not initialized (ensure ANTHROPIC_API_KEY is configured).")
 
     try:
         input_data = request.input
