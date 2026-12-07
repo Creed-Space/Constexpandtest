@@ -20,6 +20,8 @@ dependencies = [
     "langgraph-cli>=0.1.55,<1.0.0",
     "langgraph-checkpoint-sqlite>=2.0.0",
     "mcp>=1.6.0",
+    "PyJWT>=2.8.0",
+    "httpx>=0.27.0",
     "python-frontmatter>=1.0",
     "PyYAML>=6.0",
     "pydantic>=2.0.0", # Explicitly target v2+
@@ -46,3 +48,6 @@ superego = "cli:app"
 
 [tool.hatch.build.targets.wheel]
 packages = ["."]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

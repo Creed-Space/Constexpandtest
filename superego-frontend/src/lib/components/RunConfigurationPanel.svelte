@@ -24,7 +24,7 @@
   let modalDescription: string | undefined = $state(undefined);
   let modalContent: string | undefined = $state(undefined);
   let showAddModal = $state(false);
-  let expandedFolderPaths = $state(new Set<string>(['local'])); // State for expanded folders, 'local' expanded by default
+  let expandedFolderPaths = $state(new Set<string>(['local:folder'])); // State for expanded folders, 'local' expanded by default
 
   // --- Derived State for Selected Paths ---
 

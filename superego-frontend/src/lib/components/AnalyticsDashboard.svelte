@@ -1,109 +1,58 @@
-<!-- src/lib/components/AnalyticsDashboard.svelte -->
 <script lang="ts">
     import { onMount } from 'svelte';
-    import Chart from 'chart.js/auto';
+    import { fetchAnalyticsSummary } from '$lib/api/rest.svelte';
     import { formatNumber } from '$lib/utils/utils';
-    
-    // Props
-    const { constitutionId } = $props<{
+
+    interface Props {
         constitutionId: string;
-    }>();
-    
-    // State
+    }
+
+    let { constitutionId }: Props = $props();
+
     let isLoading = $state(true);
     let error = $state<string | null>(null);
-    let analyticsData = $state<any | null>(null);
-    let viewsChart: Chart | null = $state(null);
+    let analyticsData = $state<{
+        views: number;
+        downloads: number;
+        stars: number;
+        uses: number;
+        engagement_score: number;
+        views_trend: Record<string, number>;
+    } | null>(null);
     let period = $state<'day' | 'week' | 'month'>('week');
-    
-    // Load analytics data
+
+    let trendPoints = $derived.by(() => {
+        const trend = analyticsData?.views_trend ?? {};
+        const entries = Object.entries(trend);
+        if (entries.length === 0) return '';
+        const sliceCount = period === 'day' ? 2 : period === 'week' ? 7 : entries.length;
+        const sliced = entries.slice(-sliceCount);
+        const maxVal = Math.max(1, ...sliced.map(([, v]) => Number(v) || 0));
+        return sliced
+            .map(([, v], idx) => {
+                const x = sliced.length === 1 ? 200 : (idx / (sliced.length - 1)) * 400;
+                const y = 110 - ((Number(v) || 0) / maxVal) * 95;
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            })
+            .join(' ');
+    });
+
     async function loadAnalytics() {
         isLoading = true;
         error = null;
-        
         try {
-            const response = await fetch(`/api/analytics/summary/${constitutionId}`);
-            if (!response.ok) {
-                throw new Error(`Failed to load analytics: ${response.statusText}`);
-            }
-            
-            analyticsData = await response.json();
-            
-            // Initialize chart after data is loaded
-            setTimeout(() => {
-                if (analyticsData) {
-                    initViewsChart();
-                }
-            }, 0);
+            analyticsData = await fetchAnalyticsSummary(constitutionId);
         } catch (err) {
-            console.error('Error loading analytics:', err);
             error = err instanceof Error ? err.message : String(err);
         } finally {
             isLoading = false;
         }
     }
-    
-    // Initialize views trend chart
-    function initViewsChart() {
-        if (!analyticsData?.views_trend) return;
-        
-        const ctx = document.getElementById('viewsChart') as HTMLCanvasElement;
-        if (!ctx) return;
-        
-        // Destroy existing chart if it exists
-        if (viewsChart) {
-            viewsChart.destroy();
-        }
-        
-        // Prepare data
-        const labels = Object.keys(analyticsData.views_trend);
-        const data = Object.values(analyticsData.views_trend);
-        
-        // Create new chart
-        viewsChart = new Chart(ctx, {
-            type: 'line',
-            data: {
-                labels: labels.map(d => new Date(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })),
-                datasets: [{
-                    label: 'Views',
-                    data: data,
-                    borderColor: '#7c3aed',
-                    backgroundColor: 'rgba(124, 58, 237, 0.1)',
-                    tension: 0.4,
-                    fill: true
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            precision: 0
-                        }
-                    }
-                },
-                plugins: {
-                    legend: {
-                        display: false
-                    },
-                    tooltip: {
-                        mode: 'index',
-                        intersect: false
-                    }
-                }
-            }
-        });
-    }
-    
-    // Change time period
+
     function changePeriod(newPeriod: 'day' | 'week' | 'month') {
         period = newPeriod;
-        loadAnalytics();
     }
-    
-    // Calculate engagement level
+
     function getEngagementLevel(score: number): string {
         if (score >= 8) return 'Exceptional';
         if (score >= 6) return 'High';
@@ -111,17 +60,9 @@
         if (score >= 2) return 'Moderate';
         return 'Low';
     }
-    
-    // Initialize on mount
+
     onMount(() => {
         loadAnalytics();
-        
-        // Cleanup on unmount
-        return () => {
-            if (viewsChart) {
-                viewsChart.destroy();
-            }
-        };
     });
 </script>
 
@@ -129,36 +70,24 @@
     <header class="dashboard-header">
         <h2>Performance Analytics</h2>
         <div class="period-selector">
-            <button 
-                class:active={period === 'day'} 
-                onclick={() => changePeriod('day')}
-            >
+            <button type="button" class:active={period === 'day'} onclick={() => changePeriod('day')}>
                 24 Hours
             </button>
-            <button 
-                class:active={period === 'week'} 
-                onclick={() => changePeriod('week')}
-            >
+            <button type="button" class:active={period === 'week'} onclick={() => changePeriod('week')}>
                 Week
             </button>
-            <button 
-                class:active={period === 'month'} 
-                onclick={() => changePeriod('month')}
-            >
+            <button type="button" class:active={period === 'month'} onclick={() => changePeriod('month')}>
                 Month
             </button>
         </div>
     </header>
-    
+
     {#if isLoading}
-        <div class="loading-state">
-            <div class="spinner"></div>
-            <p>Loading analytics data...</p>
-        </div>
+        <div class="loading-state"><p>Loading analytics data...</p></div>
     {:else if error}
         <div class="error-state">
             <p>Error: {error}</p>
-            <button onclick={loadAnalytics}>Retry</button>
+            <button type="button" onclick={loadAnalytics}>Retry</button>
         </div>
     {:else if analyticsData}
         <div class="metrics-grid">
@@ -166,54 +95,40 @@
                 <h3>Views</h3>
                 <div class="metric-value">{formatNumber(analyticsData.views)}</div>
             </div>
-            
             <div class="metric-card">
                 <h3>Downloads</h3>
                 <div class="metric-value">{formatNumber(analyticsData.downloads)}</div>
             </div>
-            
             <div class="metric-card">
                 <h3>Stars</h3>
                 <div class="metric-value">{formatNumber(analyticsData.stars)}</div>
             </div>
-            
             <div class="metric-card">
                 <h3>MCP Uses</h3>
                 <div class="metric-value">{formatNumber(analyticsData.uses)}</div>
             </div>
         </div>
-        
+
         <div class="chart-container">
             <h3>Views Trend</h3>
-            <div class="chart-wrapper">
-                <canvas id="viewsChart"></canvas>
-            </div>
+            <svg viewBox="0 0 400 120" class="trend-svg" aria-label="Views trend chart">
+                {#if trendPoints}
+                    <polyline
+                        fill="none"
+                        stroke="#7c3aed"
+                        stroke-width="2.5"
+                        points={trendPoints}
+                    />
+                {/if}
+            </svg>
         </div>
-        
+
         <div class="engagement-section">
             <h3>Engagement Score</h3>
-            <div class="engagement-meter">
-                <div class="meter-bar">
-                    <div 
-                        class="meter-fill" 
-                        style="width: {analyticsData.engagement_score * 10}%;"
-                        class:high={analyticsData.engagement_score >= 6}
-                        class:medium={analyticsData.engagement_score >= 3 && analyticsData.engagement_score < 6}
-                        class:low={analyticsData.engagement_score < 3}
-                    ></div>
-                </div>
-                <div class="meter-value">
-                    <span class="score">{analyticsData.engagement_score.toFixed(1)}</span>
-                    <span class="max">/10</span>
-                </div>
-            </div>
             <p class="engagement-level">
-                Engagement Level: <strong>{getEngagementLevel(analyticsData.engagement_score)}</strong>
+                <strong>{analyticsData.engagement_score.toFixed(1)}/10</strong>
+                ({getEngagementLevel(analyticsData.engagement_score)})
             </p>
-        </div>
-    {:else}
-        <div class="empty-state">
-            <p>No analytics data available.</p>
         </div>
     {/if}
 </div>
@@ -225,38 +140,32 @@
         @include base-card();
         padding: var(--space-md);
     }
-    
+
     .dashboard-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
         margin-bottom: var(--space-md);
-        
+
         h2 {
             font-size: 1.2rem;
             margin: 0;
         }
     }
-    
+
     .period-selector {
         display: flex;
-        gap: 2px;
-        
+        gap: 4px;
+
         button {
             padding: 5px 10px;
             background-color: var(--bg-surface);
+            color: var(--text-primary);
             border: 1px solid var(--input-border);
+            border-radius: var(--radius-sm);
             font-size: 0.8rem;
             cursor: pointer;
-            
-            &:first-child {
-                border-radius: var(--radius-sm) 0 0 var(--radius-sm);
-            }
-            
-            &:last-child {
-                border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
-            }
-            
+
             &.active {
                 background-color: var(--primary);
                 color: white;
@@ -264,114 +173,36 @@
             }
         }
     }
-    
-    .loading-state, .error-state, .empty-state {
-        text-align: center;
-        padding: var(--space-lg);
-        
-        .spinner {
-            @include loading-spinner();
-            margin: 0 auto var(--space-md);
-        }
-    }
-    
+
     .metrics-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
-        gap: var(--space-md);
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+        gap: var(--space-sm);
         margin-bottom: var(--space-md);
     }
-    
+
     .metric-card {
+        padding: var(--space-sm);
         background-color: var(--bg-elevated);
-        padding: var(--space-md);
-        border-radius: var(--radius-md);
+        border-radius: var(--radius-sm);
         text-align: center;
-        
+
         h3 {
-            font-size: 0.9rem;
-            margin: 0 0 var(--space-sm);
+            font-size: 0.85rem;
             color: var(--text-secondary);
+            margin: 0 0 4px 0;
         }
-        
+
         .metric-value {
-            font-size: 1.8rem;
-            font-weight: 600;
-            color: var(--text-primary);
+            font-size: 1.3rem;
+            font-weight: 700;
         }
     }
-    
-    .chart-container {
-        margin-bottom: var(--space-md);
-        
-        h3 {
-            font-size: 1rem;
-            margin-bottom: var(--space-sm);
-        }
-        
-        .chart-wrapper {
-            height: 200px;
-            position: relative;
-        }
-    }
-    
-    .engagement-section {
+
+    .trend-svg {
+        width: 100%;
+        height: 120px;
         background-color: var(--bg-elevated);
-        padding: var(--space-md);
-        border-radius: var(--radius-md);
-        
-        h3 {
-            font-size: 1rem;
-            margin-bottom: var(--space-sm);
-        }
-        
-        .engagement-meter {
-            display: flex;
-            align-items: center;
-            gap: var(--space-md);
-            margin-bottom: var(--space-sm);
-            
-            .meter-bar {
-                flex-grow: 1;
-                height: 10px;
-                background-color: var(--bg-surface);
-                border-radius: var(--radius-pill);
-                overflow: hidden;
-                
-                .meter-fill {
-                    height: 100%;
-                    background-color: var(--primary);
-                    border-radius: var(--radius-pill);
-                    
-                    &.high {
-                        background-color: var(--success);
-                    }
-                    
-                    &.medium {
-                        background-color: var(--warning);
-                    }
-                    
-                    &.low {
-                        background-color: var(--error);
-                    }
-                }
-            }
-            
-            .meter-value {
-                font-size: 1.2rem;
-                font-weight: 600;
-                
-                .max {
-                    font-weight: normal;
-                    opacity: 0.7;
-                }
-            }
-        }
-        
-        .engagement-level {
-            font-size: 0.9rem;
-            color: var(--text-secondary);
-            text-align: center;
-        }
+        border-radius: var(--radius-sm);
     }
 </style>

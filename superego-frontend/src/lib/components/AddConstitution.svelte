@@ -92,8 +92,9 @@
 
             if (submitForReview) {
                 const response = await submitConstitution({
+                    title: constitutionTitle.trim(),
                     text: constitutionText,
-                    is_private: false // Submit for review implies potential public use
+                    is_private: false
                 });
                 submitApiSuccess = response.status === 'success';
                 submitApiMessage = response.message || (submitApiSuccess ? 'Submitted for review.' : 'Submission failed.');

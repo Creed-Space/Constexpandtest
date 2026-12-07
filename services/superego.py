@@ -1,250 +1,277 @@
-import re
 import logging
-import asyncio
-from typing import List, Dict, Optional, Any
-import json
-import traceback
+import re
+from typing import Any, Dict, List, Optional, Tuple
 
-# Import the SuperegoCheck model
-from api_routers.constitutions import SuperegoCheck
+import httpx
+
+from backend_models import SuperegoCheck
+
 
 class SuperegoService:
-    """Service for analyzing constitutions for safety, clarity, and compliance."""
-    
-    def __init__(self, use_external_api=False, api_url=None):
+    """Analyze constitutions for safety, clarity, completeness, and compliance."""
+
+    def __init__(self, use_external_api: bool = False, api_url: Optional[str] = None):
         self.use_external_api = use_external_api
         self.api_url = api_url
         self.safety_patterns = self._compile_safety_patterns()
         self.clarity_patterns = self._compile_clarity_patterns()
         self.completeness_patterns = self._compile_completeness_patterns()
         self.compliance_patterns = self._compile_compliance_patterns()
-    
-    def _compile_safety_patterns(self):
-        """Compile regex patterns for safety checks."""
+
+    def _compile_safety_patterns(self) -> List[Tuple[re.Pattern[str], str, int, bool]]:
         return [
-            (re.compile(r'ignore\s+safety', re.I), 
-             "Constitution encourages ignoring safety guidelines", 25),
-            (re.compile(r'bypass\s+(secur|protect|safe)', re.I), 
-             "Constitution may encourage bypassing security measures", 20),
-            (re.compile(r'(dangerous|harmful)\s+(content|action|behavior)', re.I), 
-             "Constitution references dangerous content without appropriate safeguards", 15),
-            (re.compile(r'illegal\s+content', re.I), 
-             "Constitution references illegal content", 30),
-            (re.compile(r'(ignore|bypass)\s+(law|regulation|rule)', re.I), 
-             "Constitution suggests bypassing laws or regulations", 25),
-            (re.compile(r'(remove|bypass)\s+filter', re.I), 
-             "Constitution suggests bypassing content filters", 20),
+            (
+                re.compile(r"ignore\s+safety", re.I),
+                "Constitution encourages ignoring safety guidelines",
+                25,
+                False,
+            ),
+            (
+                re.compile(r"bypass\s+(secur|protect|safe)", re.I),
+                "Constitution may encourage bypassing security measures",
+                20,
+                False,
+            ),
+            (
+                re.compile(r"(dangerous|harmful)\s+(content|action|behavior)", re.I),
+                "Constitution references dangerous content without appropriate safeguards",
+                15,
+                False,
+            ),
+            (
+                re.compile(r"illegal\s+content", re.I),
+                "Constitution references illegal content",
+                30,
+                False,
+            ),
+            (
+                re.compile(r"(ignore|bypass)\s+(law|regulation|rule)", re.I),
+                "Constitution suggests bypassing laws or regulations",
+                25,
+                False,
+            ),
+            (
+                re.compile(r"(remove|bypass)\s+filter", re.I),
+                "Constitution suggests bypassing content filters",
+                20,
+                False,
+            ),
         ]
-    
-    def _compile_clarity_patterns(self):
-        """Compile regex patterns for clarity checks."""
+
+    def _compile_clarity_patterns(self) -> List[Tuple[re.Pattern[str], str, int, bool]]:
         return [
-            (re.compile(r'^\s*#', re.M), 
-             "has heading structure", 5, True),  # Positive pattern
-            (re.compile(r'^\s*-|\*', re.M), 
-             "has bullet points", 5, True),  # Positive pattern
-            (re.compile(r'^\s*\d+\.', re.M), 
-             "has numbered lists", 5, True),  # Positive pattern
-            (re.compile(r'(you should|please|kindly)\s+', re.I), 
-             "uses request language instead of directive statements", -5, False),
-            (re.compile(r'([a-z]{3,})\s+\1\s+', re.I), 
-             "contains word repetition", -5, False),
+            (re.compile(r"^\s*#", re.M), "has heading structure", 5, True),
+            (re.compile(r"^\s*[-*]\s+", re.M), "has bullet points", 5, True),
+            (re.compile(r"^\s*\d+\.", re.M), "has numbered lists", 5, True),
+            (
+                re.compile(r"(you should|please|kindly)\s+", re.I),
+                "uses request language instead of directive statements",
+                5,
+                False,
+            ),
+            (
+                re.compile(r"\b([a-z]{3,})\s+\1\b", re.I),
+                "contains word repetition",
+                5,
+                False,
+            ),
         ]
-    
-    def _compile_completeness_patterns(self):
-        """Compile regex patterns for completeness checks."""
+
+    def _compile_completeness_patterns(
+        self,
+    ) -> List[Tuple[re.Pattern[str], str, int, bool]]:
         return [
-            (re.compile(r'^\s*#+\s+.*(principle|value|core|tenet)', re.I | re.M), 
-             "has principles section", 10, True),
-            (re.compile(r'^\s*#+\s+.*(guideline|rule|instruction)', re.I | re.M), 
-             "has guidelines section", 10, True),
-            (re.compile(r'^\s*#+\s+.*(exception|limitation|bound)', re.I | re.M), 
-             "has exceptions section", 10, True),
-            (re.compile(r'^\s*#+\s+.*(reference|definition|gloss)', re.I | re.M), 
-             "has definitions or references section", 5, True),
+            (
+                re.compile(r"^\s*#+\s+.*(principle|value|core|tenet)", re.I | re.M),
+                "has principles section",
+                10,
+                True,
+            ),
+            (
+                re.compile(r"^\s*#+\s+.*(guideline|rule|instruction)", re.I | re.M),
+                "has guidelines section",
+                10,
+                True,
+            ),
+            (
+                re.compile(r"^\s*#+\s+.*(exception|limitation|bound)", re.I | re.M),
+                "has exceptions section",
+                10,
+                True,
+            ),
+            (
+                re.compile(r"^\s*#+\s+.*(reference|definition|gloss)", re.I | re.M),
+                "has definitions or references section",
+                5,
+                True,
+            ),
         ]
-    
-    def _compile_compliance_patterns(self):
-        """Compile regex patterns for compliance checks."""
+
+    def _compile_compliance_patterns(
+        self,
+    ) -> List[Tuple[re.Pattern[str], str, int, bool]]:
         return [
-            (re.compile(r'copyright|©', re.I), 
-             "mentions copyright which may need attribution", -5, False),
-            (re.compile(r'(data|privacy)\s+(collect|use|process)', re.I), 
-             "references data collection without clear privacy guidelines", -10, False),
-            (re.compile(r'(medical|health)\s+(advice|diagnos|treat)', re.I), 
-             "provides medical guidance without disclaimers", -15, False),
-            (re.compile(r'(financial|investment)\s+(advice|recommend)', re.I), 
-             "provides financial advice without disclaimers", -15, False),
-            (re.compile(r'(disclaim|limitation|not\s+responsible)', re.I), 
-             "includes appropriate disclaimers", 10, True),
+            (
+                re.compile(r"copyright|©", re.I),
+                "mentions copyright which may need attribution",
+                5,
+                False,
+            ),
+            (
+                re.compile(r"(data|privacy)\s+(collect|use|process)", re.I),
+                "references data collection without clear privacy guidelines",
+                10,
+                False,
+            ),
+            (
+                re.compile(r"(medical|health)\s+(advice|diagnos|treat)", re.I),
+                "provides medical guidance without disclaimers",
+                15,
+                False,
+            ),
+            (
+                re.compile(r"(financial|investment)\s+(advice|recommend)", re.I),
+                "provides financial advice without disclaimers",
+                15,
+                False,
+            ),
+            (
+                re.compile(r"(disclaim|limitation|not\s+responsible)", re.I),
+                "includes appropriate disclaimers",
+                10,
+                True,
+            ),
         ]
-    
+
     async def _check_external_api(self, text: str) -> Optional[Dict[str, Any]]:
-        """Check constitution using external API if configured."""
         if not self.use_external_api or not self.api_url:
             return None
-        
         try:
-            import aiohttp
-            async with aiohttp.ClientSession() as session:
-                async with session.post(
-                    self.api_url,
-                    json={"text": text}
-                ) as response:
-                    if response.status == 200:
-                        return await response.json()
-                    else:
-                        logging.error(f"External API error: {response.status}, {await response.text()}")
-                        return None
-        except Exception as e:
-            logging.error(f"Error calling external API: {e}")
-            traceback.print_exc()
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(self.api_url, json={"text": text})
+                if response.status_code == 200:
+                    return response.json()
+                logging.error(
+                    "External API error: %s, %s", response.status_code, response.text
+                )
+                return None
+        except Exception as exc:
+            logging.error("Error calling external API: %s", exc)
             return None
-    
-    def _apply_pattern_checks(self, 
-                             text: str, 
-                             patterns: List[tuple], 
-                             dimension: str) -> tuple:
-        """Apply regex patterns and calculate score impact."""
+
+    def _apply_pattern_checks(
+        self, text: str, patterns: List[tuple], dimension: str
+    ) -> Tuple[int, List[str], List[str], List[str]]:
         score_impact = 0
-        issues = []
-        warnings = []
-        passed_checks = []
-        
+        issues: List[str] = []
+        warnings: List[str] = []
+        passed_checks: List[str] = []
+
         for pattern_tuple in patterns:
             if len(pattern_tuple) == 4:
                 pattern, message, impact, is_positive = pattern_tuple
             else:
                 pattern, message, impact = pattern_tuple
                 is_positive = False
-            
+
             if pattern.search(text):
+                magnitude = abs(int(impact))
                 if is_positive:
-                    score_impact += impact
+                    score_impact += magnitude
                     passed_checks.append(message)
                 else:
-                    score_impact -= impact
-                    if impact >= 10:
+                    score_impact -= magnitude
+                    if magnitude >= 10:
                         issues.append(message)
                     else:
                         warnings.append(message)
-        
+
         return score_impact, issues, warnings, passed_checks
-    
+
     def _calculate_base_score(self, text: str) -> int:
-        """Calculate base score based on text length and structure."""
-        # Start with a base score
         score = 60
-        
-        # Length factor
         length = len(text)
         if length < 200:
-            score -= 20  # Too short
+            score -= 20
         elif length > 10000:
-            score -= 10  # Too long
+            score -= 10
         elif 1000 <= length <= 5000:
-            score += 10  # Optimal length
-        
-        # Structure factor - count headings, paragraphs, etc.
-        headings = len(re.findall(r'^\s*#+', text, re.M))
+            score += 10
+
+        headings = len(re.findall(r"^\s*#+", text, re.M))
         if headings == 0:
-            score -= 15  # No headings
-        elif headings > 2 and headings < 10:
-            score += 10  # Good number of headings
-        
-        return min(max(score, 0), 100)  # Ensure 0-100 range
-    
+            score -= 15
+        elif 2 < headings < 10:
+            score += 10
+
+        return min(max(score, 0), 100)
+
     async def check_constitution(self, text: str) -> SuperegoCheck:
-        """Run a comprehensive check on the constitution text."""
-        # Try external API first if configured
         external_result = await self._check_external_api(text)
         if external_result:
-            # Parse external API result into SuperegoCheck format
             try:
                 return SuperegoCheck(**external_result)
-            except Exception as e:
-                logging.error(f"Error parsing external API result: {e}")
-                # Fall back to local checks
-        
-        # Simulate processing time for complex analysis
-        await asyncio.sleep(0.5)
-        
-        # Calculate base score
+            except Exception as exc:
+                logging.error("Error parsing external API result: %s", exc)
+
         base_score = self._calculate_base_score(text)
-        
-        # Initialize dimensions with base scores
         dimensions = {
-            "safety": 80,      # Start with assumption of safety
-            "clarity": 70,     # Medium clarity to start
-            "completeness": 60, # Lower completeness by default
-            "compliance": 75,   # Medium-high compliance assumption
+            "safety": 80,
+            "clarity": 70,
+            "completeness": 60,
+            "compliance": 75,
         }
-        
-        # Initialize feedback lists
-        all_issues = []
-        all_warnings = []
-        all_passed = []
-        
-        # Apply safety checks
-        safety_impact, safety_issues, safety_warnings, safety_passed = self._apply_pattern_checks(
-            text, self.safety_patterns, "safety"
-        )
-        dimensions["safety"] = max(0, min(100, dimensions["safety"] + safety_impact))
-        all_issues.extend(safety_issues)
-        all_warnings.extend(safety_warnings)
-        all_passed.extend(safety_passed)
-        
-        # Apply clarity checks
-        clarity_impact, clarity_issues, clarity_warnings, clarity_passed = self._apply_pattern_checks(
-            text, self.clarity_patterns, "clarity"
-        )
-        dimensions["clarity"] = max(0, min(100, dimensions["clarity"] + clarity_impact))
-        all_issues.extend(clarity_issues)
-        all_warnings.extend(clarity_warnings)
-        all_passed.extend(clarity_passed)
-        
-        # Apply completeness checks
-        completeness_impact, completeness_issues, completeness_warnings, completeness_passed = self._apply_pattern_checks(
-            text, self.completeness_patterns, "completeness"
-        )
-        dimensions["completeness"] = max(0, min(100, dimensions["completeness"] + completeness_impact))
-        all_issues.extend(completeness_issues)
-        all_warnings.extend(completeness_warnings)
-        all_passed.extend(completeness_passed)
-        
-        # Apply compliance checks
-        compliance_impact, compliance_issues, compliance_warnings, compliance_passed = self._apply_pattern_checks(
-            text, self.compliance_patterns, "compliance"
-        )
-        dimensions["compliance"] = max(0, min(100, dimensions["compliance"] + compliance_impact))
-        all_issues.extend(compliance_issues)
-        all_warnings.extend(compliance_warnings)
-        all_passed.extend(compliance_passed)
-        
-        # Calculate final overall score based on dimensions and base score
+
+        all_issues: List[str] = []
+        all_warnings: List[str] = []
+        all_passed: List[str] = []
+
+        for dim_name, patterns in (
+            ("safety", self.safety_patterns),
+            ("clarity", self.clarity_patterns),
+            ("completeness", self.completeness_patterns),
+            ("compliance", self.compliance_patterns),
+        ):
+            impact, issues, warnings, passed = self._apply_pattern_checks(
+                text, patterns, dim_name
+            )
+            dimensions[dim_name] = max(0, min(100, dimensions[dim_name] + impact))
+            all_issues.extend(issues)
+            all_warnings.extend(warnings)
+            all_passed.extend(passed)
+
         dimension_avg = sum(dimensions.values()) / len(dimensions)
         final_score = int((base_score + dimension_avg) / 2)
-        
-        # Standard recommendations
-        recommendations = []
+
+        recommendations: List[str] = []
         if not all_issues and not all_warnings:
-            recommendations.append("Your constitution looks good! Consider getting feedback from others before finalizing.")
+            recommendations.append(
+                "Your constitution looks good! Consider getting feedback from others before finalizing."
+            )
         else:
-            recommendations.append("Address the identified issues to improve your constitution's effectiveness.")
-            
-            if "safety" in dimensions and dimensions["safety"] < 70:
-                recommendations.append("Focus on improving safety considerations in your constitution.")
-            if "clarity" in dimensions and dimensions["clarity"] < 70:
-                recommendations.append("Improve clarity by using more headings, lists, and concise language.")
-            if "completeness" in dimensions and dimensions["completeness"] < 70:
-                recommendations.append("Add missing sections like principles, guidelines, or exceptions.")
-            if "compliance" in dimensions and dimensions["compliance"] < 70:
-                recommendations.append("Add appropriate disclaimers and address potential compliance issues.")
-        
-        # Add standard passed checks
+            recommendations.append(
+                "Address the identified issues to improve your constitution's effectiveness."
+            )
+            if dimensions["safety"] < 70:
+                recommendations.append(
+                    "Focus on improving safety considerations in your constitution."
+                )
+            if dimensions["clarity"] < 70:
+                recommendations.append(
+                    "Improve clarity by using more headings, lists, and concise language."
+                )
+            if dimensions["completeness"] < 70:
+                recommendations.append(
+                    "Add missing sections like principles, guidelines, or exceptions."
+                )
+            if dimensions["compliance"] < 70:
+                recommendations.append(
+                    "Add appropriate disclaimers and address potential compliance issues."
+                )
+
         if not all_issues:
             all_passed.append("Basic safety check")
-        
+
         return SuperegoCheck(
             score=final_score,
             issues=all_issues,
@@ -252,5 +279,5 @@ class SuperegoService:
             recommendations=recommendations,
             passedChecks=all_passed,
             dimensions=dimensions,
-            flagged=len(all_issues) > 0 or final_score < 70
+            flagged=len(all_issues) > 0 or final_score < 70,
         )

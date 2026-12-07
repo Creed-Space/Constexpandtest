@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local databases & runtime data
+data/sessions/*.db
+data/sessions/*.db-*
+*.sqlite3
+
+# Secrets & OS files
+.env
+.env.*
+.DS_Store
+
+# Frontend build & cache
+superego-frontend/node_modules/
+superego-frontend/dist/
+superego-frontend/dist-ssr/
+superego-frontend/.vite/
+
+.hypothesis/

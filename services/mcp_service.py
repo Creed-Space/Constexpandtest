@@ -1,80 +1,76 @@
-# Add to services directory
-# services/mcp_service.py
-
-import aiohttp
 import logging
-from typing import Dict, Any, Optional, List
+from typing import Any, Dict, Optional
+from urllib.parse import quote
+
+import httpx
+
 
 class MCPService:
-    """Service for interacting with MCP servers"""
-    
-    def __init__(self, mcp_registry_url: str, api_key: str = None):
-        self.mcp_registry_url = mcp_registry_url
+    """Service for interacting with MCP registry endpoints."""
+
+    def __init__(self, mcp_registry_url: str, api_key: Optional[str] = None):
+        self.mcp_registry_url = mcp_registry_url.rstrip("/")
         self.api_key = api_key
         self.headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-    
-    async def register_constitution(self, constitution_id: str, constitution_text: str, metadata: Dict[str, Any]) -> bool:
-        """
-        Register a constitution with the MCP registry.
-        Returns True if successful, False otherwise.
-        """
+
+    async def register_constitution(
+        self, constitution_id: str, constitution_text: str, metadata: Dict[str, Any]
+    ) -> bool:
         try:
-            async with aiohttp.ClientSession() as session:
-                payload = {
-                    "constitution_id": constitution_id,
-                    "text": constitution_text,
-                    "metadata": metadata
-                }
-                
-                async with session.post(
+            payload = {
+                "constitution_id": constitution_id,
+                "text": constitution_text,
+                "metadata": metadata,
+            }
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.post(
                     f"{self.mcp_registry_url}/register",
                     json=payload,
-                    headers=self.headers
-                ) as response:
-                    if response.status == 200:
-                        logging.info(f"Successfully registered constitution {constitution_id} with MCP")
-                        return True
-                    else:
-                        logging.error(f"Failed to register constitution {constitution_id}: {await response.text()}")
-                        return False
-        except Exception as e:
-            logging.error(f"Error registering constitution {constitution_id} with MCP: {e}")
+                    headers=self.headers,
+                )
+                if response.status_code == 200:
+                    logging.info(
+                        "Registered constitution %s with MCP", constitution_id
+                    )
+                    return True
+                logging.error(
+                    "Failed to register constitution %s: %s",
+                    constitution_id,
+                    response.text,
+                )
+                return False
+        except Exception as exc:
+            logging.error(
+                "Error registering constitution %s with MCP: %s", constitution_id, exc
+            )
             return False
-    
+
     async def check_status(self, constitution_id: str) -> Dict[str, Any]:
-        """
-        Check the status of a constitution in the MCP registry.
-        """
+        safe_id = quote(constitution_id, safe="")
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    f"{self.mcp_registry_url}/status/{constitution_id}",
-                    headers=self.headers
-                ) as response:
-                    if response.status == 200:
-                        return await response.json()
-                    else:
-                        logging.error(f"Failed to check status for {constitution_id}: {await response.text()}")
-                        return {"status": "error", "message": await response.text()}
-        except Exception as e:
-            logging.error(f"Error checking status for {constitution_id}: {e}")
-            return {"status": "error", "message": str(e)}
-    
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(
+                    f"{self.mcp_registry_url}/status/{safe_id}",
+                    headers=self.headers,
+                )
+                if response.status_code == 200:
+                    return response.json()
+                return {"status": "error", "message": response.text}
+        except Exception as exc:
+            logging.error("Error checking status for %s: %s", constitution_id, exc)
+            return {"status": "error", "message": str(exc)}
+
     async def get_usage_metrics(self, constitution_id: str) -> Dict[str, Any]:
-        """
-        Get usage metrics for a constitution from MCP servers.
-        """
+        safe_id = quote(constitution_id, safe="")
         try:
-            async with aiohttp.ClientSession() as session:
-                async with session.get(
-                    f"{self.mcp_registry_url}/metrics/{constitution_id}",
-                    headers=self.headers
-                ) as response:
-                    if response.status == 200:
-                        return await response.json()
-                    else:
-                        logging.error(f"Failed to get metrics for {constitution_id}: {await response.text()}")
-                        return {"status": "error", "message": await response.text()}
-        except Exception as e:
-            logging.error(f"Error getting metrics for {constitution_id}: {e}")
-            return {"status": "error", "message": str(e)}
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                response = await client.get(
+                    f"{self.mcp_registry_url}/metrics/{safe_id}",
+                    headers=self.headers,
+                )
+                if response.status_code == 200:
+                    return response.json()
+                return {"status": "error", "message": response.text}
+        except Exception as exc:
+            logging.error("Error getting metrics for %s: %s", constitution_id, exc)
+            return {"status": "error", "message": str(exc)}
