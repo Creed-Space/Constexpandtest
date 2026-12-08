@@ -149,18 +149,18 @@
         @include base-card();
         padding: var(--space-md);
         transition: all 0.2s ease;
-        border-left: 4px solid var(--warning);
+        border-color: var(--warning);
         
         &:hover {
             box-shadow: var(--shadow-md);
         }
         
         &.approved {
-            border-left-color: var(--success);
+            border-color: var(--success);
         }
         
         &.rejected {
-            border-left-color: var(--error);
+            border-color: var(--error);
         }
     }
 
@@ -205,10 +205,10 @@
     .status-message {
         padding: var(--space-sm);
         background-color: var(--bg-surface);
+        border: 1px solid var(--input-border);
         border-radius: var(--radius-sm);
         font-size: 0.9em;
         margin-bottom: var(--space-sm);
-        border-left: 2px solid var(--input-border);
     }
 
     .card-actions {

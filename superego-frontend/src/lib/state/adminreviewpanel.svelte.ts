@@ -399,11 +399,11 @@
                         
                         <div class="submission-status">
                             <span class="status-indicator {submission.status}">
-                                {submission.status === 'pending' ? '🕒 Pending' : 
-                                 submission.status === 'under_review' ? '🔍 Under Review' :
-                                 submission.status === 'requires_changes' ? '⚠️ Changes Requested' :
-                                 submission.status === 'approved' ? '✅ Approved' :
-                                 submission.status === 'rejected' ? '❌ Rejected' : submission.status}
+                                {submission.status === 'pending' ? 'Pending' : 
+                                 submission.status === 'under_review' ? 'Under Review' :
+                                 submission.status === 'requires_changes' ? 'Changes Requested' :
+                                 submission.status === 'approved' ? 'Approved' :
+                                 submission.status === 'rejected' ? 'Rejected' : submission.status}
                             </span>
                         </div>
                         
@@ -789,11 +789,11 @@
         }
         
         &.flagged {
-            border-left: 3px solid var(--error);
+            border-color: var(--error);
         }
         
         &.under-review {
-            border-left: 3px solid var(--primary);
+            border-color: var(--primary);
         }
     }
 

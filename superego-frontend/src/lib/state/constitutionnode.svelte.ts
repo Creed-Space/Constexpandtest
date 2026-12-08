@@ -96,11 +96,11 @@
 				  {@const status = constitutionStore.submissionStatuses[node.metadata.localStorageKey].status}
 				  <span class="submission-status {status}" title="Submission status: {status}">
 				    {#if status === 'pending'}
-				      ⏳ 
+				      Pending
 				    {:else if status === 'approved'}
-				      ✓
+				      Approved
 				    {:else if status === 'rejected'}
-				      ⚠
+				      Rejected
 				    {/if}
 				  </span>
 				{/if}

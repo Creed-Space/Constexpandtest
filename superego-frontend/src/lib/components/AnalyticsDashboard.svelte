@@ -67,8 +67,8 @@
                 datasets: [{
                     label: 'Views',
                     data: data,
-                    borderColor: '#7c3aed',
-                    backgroundColor: 'rgba(124, 58, 237, 0.1)',
+                    borderColor: '#5a789a',
+                    backgroundColor: 'rgba(90, 120, 154, 0.14)',
                     tension: 0.4,
                     fill: true
                 }]

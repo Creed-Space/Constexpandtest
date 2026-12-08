@@ -178,12 +178,9 @@
   }
 
   .logo-text {
-    background: linear-gradient(135deg, var(--primary-light), var(--secondary, var(--primary-light)));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
+    color: var(--text-primary);
     font-size: 1em;
-    font-weight: bold;
+    font-weight: 600;
   }
 
   .subtitle {

@@ -384,11 +384,7 @@ Circumstances where rules may be relaxed...
         {#if submitStatus}
             <div class="status-message {submitStatus.success ? 'success' : 'error'}">
                 <div class="status-header">
-                    {#if submitStatus.success}
-                        ✓ {submitStatus.message}
-                    {:else}
-                        ⚠ {submitStatus.message}
-                    {/if}
+                    {submitStatus.message}
                 </div>
                 
                 {#if submitStatus.success && submitForReview}

@@ -15,11 +15,11 @@
 
 a {
   font-weight: 500;
-  color: #646cff;
+  color: var(--primary-light, #8892b0);
   text-decoration: inherit;
 }
 a:hover {
-  color: #535bf2;
+  color: var(--text-primary, #e5e7eb);
 }
 
 body {
@@ -58,7 +58,7 @@ button {
   transition: border-color 0.25s;
 }
 button:hover {
-  border-color: #646cff;
+  border-color: var(--primary-light, #8892b0);
 }
 button:focus,
 button:focus-visible {
